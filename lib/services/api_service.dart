@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -6,7 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://localhost:3000';
+  static const String baseUrl =
+      'https://project-ats-oldroll-backend.vercel.app';
 
   static String? token;
   static String? role;
@@ -151,9 +151,7 @@ class ApiService {
     required int idOrder,
     required XFile image,
   }) async {
-    final uri = Uri.parse(
-      '$baseUrl/api/orders/$idOrder/payment-proof',
-    );
+    final uri = Uri.parse('$baseUrl/api/orders/$idOrder/payment-proof');
 
     final request = http.MultipartRequest('POST', uri);
 
@@ -178,9 +176,7 @@ class ApiService {
       return Map<String, dynamic>.from(result);
     }
 
-    throw Exception(
-      result['message'] ?? 'Upload bukti pembayaran gagal',
-    );
+    throw Exception(result['message'] ?? 'Upload bukti pembayaran gagal');
   }
 
   // SAVE SESSION
