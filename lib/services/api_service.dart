@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -13,6 +14,8 @@ class ApiService {
   static String? nama;
   static String? email;
 
+  static const Duration requestTimeout = Duration(seconds: 30);
+
   // HEADER
   static Map<String, String> get headers {
     return {
@@ -21,20 +24,46 @@ class ApiService {
     };
   }
 
+  // MEMBACA RESPONSE
+  static Map<String, dynamic> parseResponse(String body) {
+    try {
+      final decoded = jsonDecode(body);
+
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+
+      return {'message': 'Format response server tidak valid'};
+    } catch (_) {
+      return {
+        'message': 'Server mengirim response yang tidak bisa dibaca',
+      };
+    }
+  }
+
   // GET
   static Future<Map<String, dynamic>> get(String endpoint) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-    );
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl$endpoint'),
+            headers: headers,
+          )
+          .timeout(requestTimeout);
 
-    final result = jsonDecode(response.body);
+      final result = parseResponse(response.body);
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return Map<String, dynamic>.from(result);
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300) {
+        return result;
+      }
+
+      throw Exception(
+        result['message'] ?? 'Request gagal (${response.statusCode})',
+      );
+    } catch (e) {
+      throw Exception('GET gagal: $e');
     }
-
-    throw Exception(result['message'] ?? 'Request gagal');
   }
 
   // POST
@@ -42,19 +71,28 @@ class ApiService {
     String endpoint,
     Map<String, dynamic> body,
   ) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl$endpoint'),
+            headers: headers,
+            body: jsonEncode(body),
+          )
+          .timeout(requestTimeout);
 
-    final result = jsonDecode(response.body);
+      final result = parseResponse(response.body);
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return Map<String, dynamic>.from(result);
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300) {
+        return result;
+      }
+
+      throw Exception(
+        result['message'] ?? 'Request gagal (${response.statusCode})',
+      );
+    } catch (e) {
+      throw Exception('POST gagal: $e');
     }
-
-    throw Exception(result['message'] ?? 'Request gagal');
   }
 
   // PUT
@@ -62,35 +100,53 @@ class ApiService {
     String endpoint,
     Map<String, dynamic> body,
   ) async {
-    final response = await http.put(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl$endpoint'),
+            headers: headers,
+            body: jsonEncode(body),
+          )
+          .timeout(requestTimeout);
 
-    final result = jsonDecode(response.body);
+      final result = parseResponse(response.body);
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return Map<String, dynamic>.from(result);
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300) {
+        return result;
+      }
+
+      throw Exception(
+        result['message'] ?? 'Request gagal (${response.statusCode})',
+      );
+    } catch (e) {
+      throw Exception('PUT gagal: $e');
     }
-
-    throw Exception(result['message'] ?? 'Request gagal');
   }
 
   // DELETE
   static Future<Map<String, dynamic>> delete(String endpoint) async {
-    final response = await http.delete(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-    );
+    try {
+      final response = await http
+          .delete(
+            Uri.parse('$baseUrl$endpoint'),
+            headers: headers,
+          )
+          .timeout(requestTimeout);
 
-    final result = jsonDecode(response.body);
+      final result = parseResponse(response.body);
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return Map<String, dynamic>.from(result);
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300) {
+        return result;
+      }
+
+      throw Exception(
+        result['message'] ?? 'Request gagal (${response.statusCode})',
+      );
+    } catch (e) {
+      throw Exception('DELETE gagal: $e');
     }
-
-    throw Exception(result['message'] ?? 'Request gagal');
   }
 
   // REGISTER
@@ -118,7 +174,11 @@ class ApiService {
 
     final user = result['user'];
 
-    token = result['token']?.toString();
+    if (result['token'] == null || user is! Map) {
+      throw Exception('Format data login dari server tidak sesuai');
+    }
+
+    token = result['token'].toString();
     role = user['role']?.toString();
     nama = user['nama']?.toString();
     email = user['email']?.toString();
@@ -151,32 +211,45 @@ class ApiService {
     required int idOrder,
     required XFile image,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/orders/$idOrder/payment-proof');
+    try {
+      final uri = Uri.parse(
+        '$baseUrl/api/orders/$idOrder/payment-proof',
+      );
 
-    final request = http.MultipartRequest('POST', uri);
+      final request = http.MultipartRequest('POST', uri);
 
-    if (token != null) {
-      request.headers['Authorization'] = 'Bearer $token';
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+
+      request.files.add(
+        await http.MultipartFile.fromBytes(
+          'bukti_pembayaran',
+          await image.readAsBytes(),
+          filename: image.name,
+        ),
+      );
+
+      final streamedResponse =
+          await request.send().timeout(requestTimeout);
+
+      final responseBody =
+          await streamedResponse.stream.bytesToString();
+
+      final result = parseResponse(responseBody);
+
+      if (streamedResponse.statusCode >= 200 &&
+          streamedResponse.statusCode < 300) {
+        return result;
+      }
+
+      throw Exception(
+        result['message'] ??
+            'Upload gagal (${streamedResponse.statusCode})',
+      );
+    } catch (e) {
+      throw Exception('Upload bukti pembayaran gagal: $e');
     }
-
-    request.files.add(
-      await http.MultipartFile.fromBytes(
-        'bukti_pembayaran',
-        await image.readAsBytes(),
-        filename: image.name,
-      ),
-    );
-
-    final response = await request.send();
-    final responseBody = await response.stream.bytesToString();
-
-    final result = jsonDecode(responseBody);
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return Map<String, dynamic>.from(result);
-    }
-
-    throw Exception(result['message'] ?? 'Upload bukti pembayaran gagal');
   }
 
   // SAVE SESSION
